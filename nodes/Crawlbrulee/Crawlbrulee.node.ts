@@ -65,6 +65,7 @@ function scrapeParams(this: IExecuteFunctions, i: number): ScrapeParams {
 		url: this.getNodeParameter('url', i) as string,
 		extract: this.getNodeParameter('extract', i, []) as ScrapeParams['extract'],
 		elements: this.getNodeParameter('elements', i, {}) as ScrapeParams['elements'],
+		actions: this.getNodeParameter('actions', i, {}) as ScrapeParams['actions'],
 		screenshotType: this.getNodeParameter(
 			'screenshotType',
 			i,

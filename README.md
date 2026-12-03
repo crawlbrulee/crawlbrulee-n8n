@@ -166,6 +166,33 @@ to send your own HTTP headers and cookies to the site, for example an `Authoriza
 
 a header the api does not take comes back as an error that names it. rules and limits: see [headers and cookies](https://crawlbrulee.com/docs/scrape/custom-headers-and-cookies).
 
+### actions: click, type and scroll before the page is read
+
+add **Actions** on **Scrape URL** or **Scrape URL (Async)** to do things on the page first: click a "load more" button, type in a search box, pick an option from a dropdown, scroll, or wait for something to appear. every output, the screenshot and the pdf included, shows the page as the actions left it. one row per action, in order; drag rows to change the order. each row's **Type** shows only the fields that type takes:
+
+| type | what it does | fields |
+|---|---|---|
+| Wait | pause for a set time | **Milliseconds** (up to 60,000) |
+| Wait For | wait until an element is on the page and visible, up to 10 seconds | **CSS Selector** |
+| Click | click an element (a tap on mobile) | **CSS Selector** |
+| Type | type text into a field, such as a search box; click its button next to send it | **CSS Selector**, **Text** (1 to 200 characters, no line breaks or tabs), **Clear First** |
+| Select | pick an option in a dropdown | **CSS Selector**, **Pick By** (Label or Value), **Option** |
+| Scroll | scroll to the top, bottom, left or right edge, by a number of pixels, or to an element | **Scroll To**, **Pixels** or **Element Selector**, **Scroll Speed**, and **Duration (Milliseconds)** when the speed is Custom |
+| Hover | move the mouse over an element or a point (always skipped on mobile) | **Hover On**, **Element Selector** or **X** and **Y** |
+
+every row also has **Optional**: when an optional action fails, the list goes on with the next one.
+
+- up to 12 actions and 60 seconds for the whole list. a list that does something runs in a browser, so the scrape is billed as a browser scrape, and it is never read from or written to the cache. the actions themselves cost no extra credits.
+- when an action fails, the list stops there. the page still comes back as it was at that point, billed as usual, with the `actions_incomplete` warning in `warnings`.
+- the item's `actions` lists what happened to each action, in order: `ok`, `failed`, `skipped` (it failed but was optional, or it was a hover on mobile) or `not_run` (the list stopped before it). check it, for example with an **If** node, when your workflow depends on the actions.
+- a click (or a type or select whose page sends the form) that loads a new page is followed: you get that page, and the rest of the list runs there. a click that opens a new tab is ignored.
+- a scrape with a **Type** action has a lower rate limit of its own.
+- if a try fails and is retried, the actions run again from the start. don't use them for something that must happen only once, like placing an order.
+- a row with a missing field, a **Text** over 200 characters or with a line break or tab, or more than 12 rows stops the node with an error before anything is sent. the error names the row by its number and type, never by its text.
+- **Text** shows in the editor as typed and is saved with the workflow, like a header value. if it is private, set it with an expression from an earlier node, and clear it before you share or export the workflow.
+
+**Actions Before** under **Screenshot Options** is deprecated: use **Actions**, which takes the same waits and scrolls and more. a saved workflow that uses it keeps working, and its rows are now sent as **Actions**. you can't use both in one node. rules and limits: see [actions](https://crawlbrulee.com/docs/scrape/actions).
+
 ### what a call cost
 
 scrape, map and finished-job responses carry `response_meta.usage`, so the cost of each call is in front of you:
