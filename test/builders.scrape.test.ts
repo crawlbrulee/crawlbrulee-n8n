@@ -126,12 +126,13 @@ describe('buildScrapeBody', () => {
 			type: 'full_page',
 			viewport: { width: 1280, height: 800, device_scale_factor: 2 },
 			device_mode: 'mobile',
-			actions_before: [
-				{ type: 'wait', ms: 500 },
-				{ type: 'scroll', pixels: 1000 },
-			],
 			actions_after: [{ type: 'slice', height: 900 }],
 		});
+		// the deprecated Actions Before rows go out as top-level actions, never actions_before
+		expect(body.actions).toEqual([
+			{ type: 'wait', ms: 500 },
+			{ type: 'scroll', pixels: 1000 },
+		]);
 	});
 
 	it('sends a bare screenshot type when no options are set', () => {

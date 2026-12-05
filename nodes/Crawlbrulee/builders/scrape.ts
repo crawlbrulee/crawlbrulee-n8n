@@ -8,8 +8,9 @@ import type {
 	ScrapeElements,
 	ScrapeExtract,
 	ScrapeLocation,
+	ScrapeAction,
+	ScrapeActionType,
 	ScrapeRequest,
-	ScreenshotBeforeAction,
 	ScreenshotRequest,
 } from '@crawlbrulee/sdk';
 
@@ -81,15 +82,43 @@ export type AsyncScrapeRequestBody = Omit<AsyncScrapeRequest, 'extract'> & {
 	extract?: ScrapeExtractBody;
 };
 
+/** One row of the deprecated Screenshot Options › Actions Before list. */
 export interface ScreenshotAction {
 	type: 'wait' | 'scroll';
 	value: number;
 }
 
+/** One row of the Actions list in the UI. Each type uses only its own fields. */
+export interface ActionRow {
+	type?: ScrapeActionType;
+	selector?: string;
+	ms?: number;
+	scrollTo?: 'pixels' | 'top' | 'bottom' | 'left' | 'right' | 'element';
+	pixels?: number;
+	scrollSelector?: string;
+	scrollSpeed?: 'steady' | 'instant' | 'custom';
+	durationMs?: number;
+	hoverOn?: 'element' | 'point';
+	hoverSelector?: string;
+	x?: number;
+	y?: number;
+	text?: string;
+	clear?: boolean;
+	selectBy?: 'label' | 'value';
+	option?: string;
+	optional?: boolean;
+}
+
+/** The most actions in one request. */
+export const MAX_ACTIONS = 12;
+/** The longest text a Type action takes. */
+export const MAX_TYPE_TEXT = 200;
+
 export interface ScrapeParams {
 	url: string;
 	extract: ExtractKey[];
 	elements?: { element?: ElementRow[] };
+	actions?: { action?: ActionRow[] };
 	screenshotType: 'none' | 'viewport' | 'full_page';
 	screenshotOptions: {
 		width?: number;
@@ -163,17 +192,7 @@ function buildScreenshot(
 	if (o.deviceMode === 'desktop' || o.deviceMode === 'mobile') shot.device_mode = o.deviceMode;
 	if (o.colorScheme === 'light' || o.colorScheme === 'dark') shot.color_scheme = o.colorScheme;
 
-	const actions = o.actionsBefore?.action ?? [];
-	if (actions.length > 5) {
-		throw new NodeOperationError(node, 'Actions Before allows at most 5 actions', { itemIndex });
-	}
-	if (actions.length > 0) {
-		shot.actions_before = actions.map<ScreenshotBeforeAction>((a) =>
-			a.type === 'wait'
-				? { type: 'wait', ms: Number(a.value) }
-				: { type: 'scroll', pixels: Number(a.value) },
-		);
-	}
+	// Actions Before rows are sent as top-level actions now: see buildActions.
 	if (isSet(o.sliceHeight)) {
 		const height = Number(o.sliceHeight);
 		if (height < 500)
@@ -181,6 +200,147 @@ function buildScreenshot(
 		shot.actions_after = [{ type: 'slice', height }];
 	}
 	return shot;
+}
+
+const ACTION_LABELS: Record<ScrapeActionType, string> = {
+	wait: 'Wait',
+	scroll: 'Scroll',
+	wait_for: 'Wait For',
+	hover: 'Hover',
+	click: 'Click',
+	type: 'Type',
+	select: 'Select',
+};
+
+/**
+ * One Actions row as the api takes it. Errors name the row by its position and type only:
+ * the text of a Type action can be private, so no message shows it.
+ */
+function actionFromRow(
+	node: INode,
+	itemIndex: number,
+	row: ActionRow,
+	position: number,
+): ScrapeAction {
+	const type = row.type ?? 'click';
+	// own keys only: a Type like 'toString' must not pass as a known type
+	const label = Object.prototype.hasOwnProperty.call(ACTION_LABELS, type)
+		? ACTION_LABELS[type]
+		: undefined;
+	if (label === undefined) {
+		throw new NodeOperationError(node, `Action ${position} has an unknown Type`, { itemIndex });
+	}
+	const where = `Action ${position} (${label})`;
+	const required = (value: unknown, field: string): string => {
+		const s = String(value ?? '').trim();
+		if (s === '') {
+			throw new NodeOperationError(node, `${where} needs ${field}`, {
+				itemIndex,
+				description: 'If it is an expression, check that it is set for this item.',
+			});
+		}
+		return s;
+	};
+	const optional = row.optional === true ? { optional: true } : {};
+
+	switch (type) {
+		case 'wait':
+			return { type, ms: Number(row.ms ?? 1000), ...optional };
+		case 'scroll': {
+			const speed =
+				row.scrollSpeed === 'instant'
+					? { duration_ms: 0 }
+					: row.scrollSpeed === 'custom'
+						? { duration_ms: Number(row.durationMs ?? 2000) }
+						: {};
+			const to = row.scrollTo ?? 'bottom';
+			if (to === 'pixels')
+				return { type, pixels: Number(row.pixels ?? 1000), ...speed, ...optional };
+			if (to === 'element') {
+				return {
+					type,
+					to: required(row.scrollSelector, 'an Element Selector'),
+					...speed,
+					...optional,
+				};
+			}
+			return { type, to, ...speed, ...optional };
+		}
+		case 'hover':
+			if (row.hoverOn === 'point') {
+				return { type, x: Number(row.x ?? 0), y: Number(row.y ?? 0), ...optional };
+			}
+			return { type, selector: required(row.hoverSelector, 'an Element Selector'), ...optional };
+		case 'wait_for':
+		case 'click':
+			return { type, selector: required(row.selector, 'a CSS Selector'), ...optional };
+		case 'type': {
+			const selector = required(row.selector, 'a CSS Selector');
+			const text = String(row.text ?? '');
+			if (text === '') throw new NodeOperationError(node, `${where} needs Text`, { itemIndex });
+			if (text.length > MAX_TYPE_TEXT) {
+				throw new NodeOperationError(
+					node,
+					`${where}: Text is longer than ${MAX_TYPE_TEXT} characters`,
+					{ itemIndex },
+				);
+			}
+			if (/[\r\n\t]/.test(text)) {
+				throw new NodeOperationError(node, `${where}: Text may not have line breaks or tabs`, {
+					itemIndex,
+				});
+			}
+			return { type, selector, text, ...(row.clear === true ? { clear: true } : {}), ...optional };
+		}
+		case 'select': {
+			const selector = required(row.selector, 'a CSS Selector');
+			const option = required(row.option, 'an Option');
+			// a value goes as typed, like a header value; a label is matched without the
+			// spaces at either end, so trimming it changes nothing
+			return row.selectBy === 'value'
+				? { type, selector, value: String(row.option), ...optional }
+				: { type, selector, label: option, ...optional };
+		}
+	}
+}
+
+/**
+ * The top-level `actions` list, from the Actions list or, for a saved workflow, from the
+ * deprecated Screenshot Options › Actions Before rows. Undefined when both are empty.
+ */
+export function buildActions(
+	node: INode,
+	itemIndex: number,
+	p: ScrapeParams,
+): ScrapeAction[] | undefined {
+	const rows = p.actions?.action ?? [];
+	// the old rows only counted with a screenshot, as before
+	const before =
+		p.screenshotType === 'none' ? [] : (p.screenshotOptions?.actionsBefore?.action ?? []);
+	if (rows.length > 0 && before.length > 0) {
+		throw new NodeOperationError(node, 'Use Actions or Actions Before, not both', {
+			itemIndex,
+			description:
+				'Actions Before is deprecated. Add its waits and scrolls to Actions, then remove them from Screenshot Options.',
+		});
+	}
+	if (before.length > 0) {
+		if (before.length > 5) {
+			throw new NodeOperationError(node, 'Actions Before allows at most 5 actions', { itemIndex });
+		}
+		return before.map<ScrapeAction>((a) =>
+			a.type === 'wait'
+				? { type: 'wait', ms: Number(a.value) }
+				: { type: 'scroll', pixels: Number(a.value) },
+		);
+	}
+	if (rows.length === 0) return undefined;
+	if (rows.length > MAX_ACTIONS) {
+		throw new NodeOperationError(node, `Actions allows at most ${MAX_ACTIONS} actions`, {
+			itemIndex,
+		});
+	}
+	return rows.map((row, i) => actionFromRow(node, itemIndex, row, i + 1));
 }
 
 /** `extract.pdf` from the PDF switch and its options. Undefined when the switch is off. */
@@ -407,6 +567,8 @@ export function buildScrapeBody(
 	if (pdf) extract.pdf = pdf;
 
 	const body: ScrapeRequestBody = { url: p.url, extract };
+	const actions = buildActions(node, itemIndex, p);
+	if (actions) body.actions = actions;
 	const o = p.options ?? {};
 
 	if (o.proxy) body.proxy = o.proxy;

@@ -244,6 +244,52 @@ describe('Crawlbrulee node', () => {
 		}
 	});
 
+	it('sends Actions and passes the actions report and actions_incomplete through as data', async () => {
+		const body = {
+			url: 'https://shop.example.com/',
+			page_status_code: 200,
+			markdown: '# Results',
+			warnings: ['actions_incomplete'],
+			actions: [
+				{ type: 'type', status: 'ok' },
+				{ type: 'click', status: 'failed' },
+				{ type: 'wait_for', status: 'not_run' },
+			],
+		};
+		for (const operation of ['scrape', 'scrapeAsync']) {
+			const { self, httpRequestWithAuthentication } = ctx(
+				{
+					resource: 'scrape',
+					operation,
+					url: 'https://shop.example.com',
+					extract: ['markdown'],
+					actions: {
+						action: [
+							{ type: 'type', selector: '#q', text: 'night garden' },
+							{ type: 'click', selector: '#search' },
+							{ type: 'wait_for', selector: '.results' },
+						],
+					},
+					screenshotType: 'none',
+					screenshotOptions: {},
+					options: {},
+					webhookUrl: '',
+					webhookMetadata: '',
+				},
+				{ statusCode: 200, body },
+			);
+			const [out] = await node.execute.call(self);
+			expect(out[0].json).toEqual(body);
+			const sent = httpRequestWithAuthentication.mock.calls[0][1].body;
+			expect(sent.actions).toEqual([
+				{ type: 'type', selector: '#q', text: 'night garden' },
+				{ type: 'click', selector: '#search' },
+				{ type: 'wait_for', selector: '.results' },
+			]);
+			expect(sent.extract.screenshot).toBeUndefined();
+		}
+	});
+
 	it('passes the map usage fields through', async () => {
 		const body = {
 			links: [],
