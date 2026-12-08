@@ -188,7 +188,7 @@ every row also has **Optional**: when an optional action fails, the list goes on
 - a click (or a type or select whose page sends the form) that loads a new page is followed: you get that page, and the rest of the list runs there. a click that opens a new tab is ignored.
 - a scrape with a **Type** action has a lower rate limit of its own.
 - if a try fails and is retried, the actions run again from the start. don't use them for something that must happen only once, like placing an order.
-- a row with a missing field, a **Text** over 200 characters or with a line break or tab, or more than 12 rows stops the node with an error before anything is sent. the error names the row by its number and type, never by its text.
+- a row with a missing field, a number that isn't one or is out of range, a **Text** over 200 characters or with a line break or tab, an **Element Selector** of just `top`, `bottom`, `left` or `right` (those mean the edges: use **Scroll To**, or a more specific selector such as `body top`), or more than 12 rows stops the node with an error before anything is sent. the error names the row by its number and type, never by its text.
 - **Text** shows in the editor as typed and is saved with the workflow, like a header value. if it is private, set it with an expression from an earlier node, and clear it before you share or export the workflow.
 
 **Actions Before** under **Screenshot Options** is deprecated: use **Actions**, which takes the same waits and scrolls and more. a saved workflow that uses it keeps working, and its rows are now sent as **Actions**. you can't use both in one node. rules and limits: see [actions](https://crawlbrulee.com/docs/scrape/actions).

@@ -84,35 +84,134 @@ export type AsyncScrapeRequestBody = Omit<AsyncScrapeRequest, 'extract'> & {
 
 /** One row of the deprecated Screenshot Options › Actions Before list. */
 export interface ScreenshotAction {
-	type: 'wait' | 'scroll';
+	/** Defaults to wait, so n8n may leave it out of the row. */
+	type?: 'wait' | 'scroll';
 	value: number;
 }
 
-/** One row of the Actions list in the UI. Each type uses only its own fields. */
-export interface ActionRow {
-	type?: ScrapeActionType;
-	selector?: string;
-	ms?: number;
-	scrollTo?: 'pixels' | 'top' | 'bottom' | 'left' | 'right' | 'element';
-	pixels?: number;
-	scrollSelector?: string;
-	scrollSpeed?: 'steady' | 'instant' | 'custom';
-	durationMs?: number;
-	hoverOn?: 'element' | 'point';
-	hoverSelector?: string;
-	x?: number;
-	y?: number;
-	text?: string;
-	clear?: boolean;
-	selectBy?: 'label' | 'value';
-	option?: string;
+/*
+ * The Actions rows follow the sdk's ScrapeAction types: one type per action, joined on
+ * `type`, and an action whose modes take different fields split into one type per mode,
+ * with `?: never` keeping the other mode's fields out. Select is not split: both of its
+ * modes use the one Option field. A row holds the fields of the editor, not of the
+ * api: actionFromRow turns one into the other. A field with a default in the editor is
+ * optional here, since n8n may leave it out of the row.
+ */
+
+/** Fields every Actions row takes. */
+interface ActionRowBase {
+	/** When true, a failure of this action does not stop the list. */
 	optional?: boolean;
 }
+
+/** Wait for a set time. */
+export interface WaitActionRow extends ActionRowBase {
+	type: 'wait';
+	/** Milliseconds to wait. Defaults to 1000. */
+	ms?: number;
+}
+
+/** How fast a Scroll row scrolls: steady, instant, or Duration (ms) when custom. */
+type ScrollSpeed = 'steady' | 'instant' | 'custom';
+
+/** Scroll by a number of pixels. */
+export interface ScrollByActionRow extends ActionRowBase {
+	type: 'scroll';
+	scrollTo: 'pixels';
+	/** Pixels to scroll down. Defaults to 1000. */
+	pixels?: number;
+	scrollSelector?: never;
+	scrollSpeed?: ScrollSpeed;
+	durationMs?: number;
+}
+
+/** Scroll to an edge of the page, or to the element in Element Selector. */
+export interface ScrollToActionRow extends ActionRowBase {
+	type: 'scroll';
+	/** Defaults to bottom. */
+	scrollTo?: 'top' | 'bottom' | 'left' | 'right' | 'element';
+	pixels?: never;
+	/** The element to scroll to, when Scroll To is element. */
+	scrollSelector?: string;
+	scrollSpeed?: ScrollSpeed;
+	durationMs?: number;
+}
+
+/** Scroll the page: by pixels, or to a place. */
+export type ScrollActionRow = ScrollByActionRow | ScrollToActionRow;
+
+/** Wait for an element to appear. */
+export interface WaitForActionRow extends ActionRowBase {
+	type: 'wait_for';
+	selector?: string;
+}
+
+/** Move the mouse over an element, or to a point in the window. */
+export type HoverActionRow = ActionRowBase & { type: 'hover' } & (
+		| {
+				/** Defaults to element. */
+				hoverOn?: 'element';
+				hoverSelector?: string;
+				x?: never;
+				y?: never;
+		  }
+		| {
+				hoverOn: 'point';
+				hoverSelector?: never;
+				x?: number;
+				y?: number;
+		  }
+	);
+
+/**
+ * Click an element. Click is the default Type, so n8n may leave `type` out of the row: a
+ * row without one is a Click.
+ */
+export interface ClickActionRow extends ActionRowBase {
+	type?: 'click';
+	selector?: string;
+}
+
+/** Type text into a field. */
+export interface TypeActionRow extends ActionRowBase {
+	type: 'type';
+	selector?: string;
+	text?: string;
+	clear?: boolean;
+}
+
+/** Pick an option in a `<select>` dropdown, by its label or by its value. */
+export interface SelectActionRow extends ActionRowBase {
+	type: 'select';
+	selector?: string;
+	/** Defaults to label. */
+	selectBy?: 'label' | 'value';
+	/** The option's label or value, as Select By says. */
+	option?: string;
+}
+
+/** One row of the Actions list in the UI, told apart by `type`. */
+export type ActionRow =
+	| WaitActionRow
+	| ScrollActionRow
+	| WaitForActionRow
+	| HoverActionRow
+	| ClickActionRow
+	| TypeActionRow
+	| SelectActionRow;
 
 /** The most actions in one request. */
 export const MAX_ACTIONS = 12;
 /** The longest text a Type action takes. */
 export const MAX_TYPE_TEXT = 200;
+/** The longest Wait, and the longest scroll Duration, in milliseconds. */
+export const MAX_ACTION_MS = 60000;
+/** The largest X or Y a Hover at a point takes, in pixels. */
+export const MAX_HOVER_POINT = 10000;
+/** The edges Scroll To takes by name: an Element Selector that is one of them means the edge. */
+const SCROLL_EDGES: readonly string[] = ['top', 'bottom', 'left', 'right'];
+/** Line breaks and tabs, which Type text may not have. */
+const LINE_BREAK_OR_TAB = /[\t\n\v\f\r\u0085\u2028\u2029]/;
 
 export interface ScrapeParams {
 	url: string;
@@ -213,6 +312,40 @@ const ACTION_LABELS: Record<ScrapeActionType, string> = {
 };
 
 /**
+ * A number field of an action row: the fallback when the row leaves it out, an error naming
+ * the row when it is not a number or is outside min to max. The value itself is never shown.
+ */
+function toNumber(
+	node: INode,
+	itemIndex: number,
+	where: string,
+	value: unknown,
+	fallback: number,
+	field: string,
+	min?: number,
+	max?: number,
+): number {
+	const n =
+		value === undefined
+			? fallback
+			: typeof value === 'number'
+				? value
+				: Number(typeof value === 'string' && value.trim() !== '' ? value : NaN);
+	if (!Number.isFinite(n)) {
+		throw new NodeOperationError(node, `${where}: ${field} must be a number`, {
+			itemIndex,
+			description: 'If it is an expression, check that it gives a number for this item.',
+		});
+	}
+	if ((min !== undefined && n < min) || (max !== undefined && n > max)) {
+		throw new NodeOperationError(node, `${where}: ${field} must be from ${min} to ${max}`, {
+			itemIndex,
+		});
+	}
+	return n;
+}
+
+/**
  * One Actions row as the api takes it. Errors name the row by its position and type only:
  * the text of a Type action can be private, so no message shows it.
  */
@@ -241,39 +374,65 @@ function actionFromRow(
 		}
 		return s;
 	};
+	// a number set by an expression skips the field's own limits, so they are checked here
+	const num = (value: unknown, fallback: number, field: string, min?: number, max?: number) =>
+		toNumber(node, itemIndex, where, value, fallback, field, min, max);
 	const optional = row.optional === true ? { optional: true } : {};
 
-	switch (type) {
+	// switching on row.type, not type, narrows row to the fields of its own action
+	switch (row.type) {
 		case 'wait':
-			return { type, ms: Number(row.ms ?? 1000), ...optional };
+			return {
+				type: row.type,
+				ms: num(row.ms, 1000, 'Milliseconds', 0, MAX_ACTION_MS),
+				...optional,
+			};
 		case 'scroll': {
 			const speed =
 				row.scrollSpeed === 'instant'
 					? { duration_ms: 0 }
 					: row.scrollSpeed === 'custom'
-						? { duration_ms: Number(row.durationMs ?? 2000) }
+						? {
+								duration_ms: num(row.durationMs, 2000, 'Duration (Milliseconds)', 0, MAX_ACTION_MS),
+							}
 						: {};
-			const to = row.scrollTo ?? 'bottom';
-			if (to === 'pixels')
-				return { type, pixels: Number(row.pixels ?? 1000), ...speed, ...optional };
-			if (to === 'element') {
-				return {
-					type,
-					to: required(row.scrollSelector, 'an Element Selector'),
-					...speed,
-					...optional,
-				};
+			if (row.scrollTo === 'pixels')
+				return { type: row.type, pixels: num(row.pixels, 1000, 'Pixels'), ...speed, ...optional };
+			if (row.scrollTo === 'element') {
+				const to = required(row.scrollSelector, 'an Element Selector');
+				// the api reads top, bottom, left and right as the edges of the page
+				if (SCROLL_EDGES.includes(to.toLowerCase())) {
+					throw new NodeOperationError(node, `${where}: Element Selector can't be ${to}`, {
+						itemIndex,
+						description: `To scroll to the ${to} of the page, set Scroll To to ${to}. For an element named ${to}, make the selector more specific, such as body ${to}.`,
+					});
+				}
+				return { type: row.type, to, ...speed, ...optional };
 			}
-			return { type, to, ...speed, ...optional };
+			return { type: row.type, to: row.scrollTo ?? 'bottom', ...speed, ...optional };
 		}
 		case 'hover':
 			if (row.hoverOn === 'point') {
-				return { type, x: Number(row.x ?? 0), y: Number(row.y ?? 0), ...optional };
+				return {
+					type: row.type,
+					x: num(row.x, 0, 'X', 0, MAX_HOVER_POINT),
+					y: num(row.y, 0, 'Y', 0, MAX_HOVER_POINT),
+					...optional,
+				};
 			}
-			return { type, selector: required(row.hoverSelector, 'an Element Selector'), ...optional };
+			return {
+				type: row.type,
+				selector: required(row.hoverSelector, 'an Element Selector'),
+				...optional,
+			};
 		case 'wait_for':
+		case undefined:
 		case 'click':
-			return { type, selector: required(row.selector, 'a CSS Selector'), ...optional };
+			return {
+				type: row.type ?? 'click',
+				selector: required(row.selector, 'a CSS Selector'),
+				...optional,
+			};
 		case 'type': {
 			const selector = required(row.selector, 'a CSS Selector');
 			const text = String(row.text ?? '');
@@ -285,21 +444,34 @@ function actionFromRow(
 					{ itemIndex },
 				);
 			}
-			if (/[\r\n\t]/.test(text)) {
+			if (LINE_BREAK_OR_TAB.test(text)) {
 				throw new NodeOperationError(node, `${where}: Text may not have line breaks or tabs`, {
 					itemIndex,
 				});
 			}
-			return { type, selector, text, ...(row.clear === true ? { clear: true } : {}), ...optional };
+			return {
+				type: row.type,
+				selector,
+				text,
+				...(row.clear === true ? { clear: true } : {}),
+				...optional,
+			};
 		}
 		case 'select': {
 			const selector = required(row.selector, 'a CSS Selector');
-			const option = required(row.option, 'an Option');
-			// a value goes as typed, like a header value; a label is matched without the
-			// spaces at either end, so trimming it changes nothing
-			return row.selectBy === 'value'
-				? { type, selector, value: String(row.option), ...optional }
-				: { type, selector, label: option, ...optional };
+			if (row.selectBy === 'value') {
+				// a value goes as typed, like a header value, spaces included
+				const value = String(row.option ?? '');
+				if (value === '') {
+					throw new NodeOperationError(node, `${where} needs an Option`, {
+						itemIndex,
+						description: 'If it is an expression, check that it is set for this item.',
+					});
+				}
+				return { type: row.type, selector, value, ...optional };
+			}
+			// a label is matched without the spaces at either end, so trimming it changes nothing
+			return { type: row.type, selector, label: required(row.option, 'an Option'), ...optional };
 		}
 	}
 }
@@ -328,11 +500,16 @@ export function buildActions(
 		if (before.length > 5) {
 			throw new NodeOperationError(node, 'Actions Before allows at most 5 actions', { itemIndex });
 		}
-		return before.map<ScrapeAction>((a) =>
-			a.type === 'wait'
-				? { type: 'wait', ms: Number(a.value) }
-				: { type: 'scroll', pixels: Number(a.value) },
-		);
+		// a row without a type is a Wait, the field's default
+		return before.map<ScrapeAction>((a, i) => {
+			const where = `Actions Before ${i + 1}`;
+			return a.type === 'scroll'
+				? { type: 'scroll', pixels: toNumber(node, itemIndex, where, a.value, 1000, 'Value') }
+				: {
+						type: 'wait',
+						ms: toNumber(node, itemIndex, where, a.value, 1000, 'Value', 0, MAX_ACTION_MS),
+					};
+		});
 	}
 	if (rows.length === 0) return undefined;
 	if (rows.length > MAX_ACTIONS) {

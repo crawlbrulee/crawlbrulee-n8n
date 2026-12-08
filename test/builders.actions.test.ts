@@ -8,6 +8,9 @@ import {
 	type ActionRow,
 	type ScrapeParams,
 } from '../nodes/Crawlbrulee/builders/scrape';
+// keyof on a union keeps only the keys every member shares: this takes every member's keys
+type ActionRowField = ActionRow extends infer R ? (R extends unknown ? keyof R : never) : never;
+
 import { scrapeFields } from '../nodes/Crawlbrulee/descriptions/scrape';
 
 const node = {
@@ -292,7 +295,7 @@ describe('the Actions field', () => {
 		const names = (field as { options: { values: { name: string }[] }[] }).options[0].values
 			.map((v) => v.name)
 			.sort();
-		const rowKeys: Record<keyof ActionRow, true> = {
+		const rowKeys: Record<ActionRowField, true> = {
 			type: true,
 			selector: true,
 			ms: true,
@@ -329,5 +332,100 @@ describe('the Actions field', () => {
 		expect(types?.sort()).toEqual(
 			['click', 'hover', 'scroll', 'select', 'type', 'wait', 'wait_for'].sort(),
 		);
+	});
+});
+
+describe('checks the sdk documents for each action', () => {
+	const legacy = (...action: { type?: 'wait' | 'scroll'; value: unknown }[]) =>
+		buildActions(
+			node,
+			0,
+			base({
+				screenshotType: 'viewport',
+				screenshotOptions: { actionsBefore: { action: action as never } },
+			}),
+		);
+
+	it('sends an Actions Before row without a type as a Wait, its default', () => {
+		expect(legacy({ value: 700 })).toEqual([{ type: 'wait', ms: 700 }]);
+	});
+
+	it("sends an Actions Before row without a value as 1000, the field's default", () => {
+		expect(legacy({ type: 'scroll' } as never)).toEqual([{ type: 'scroll', pixels: 1000 }]);
+	});
+
+	it('stops an Actions Before value that is not a number', () => {
+		expect(messageOf(() => legacy({ type: 'wait', value: 'abc' }))).toBe(
+			'Actions Before 1: Value must be a number',
+		);
+	});
+
+	it.each(['top', 'bottom', 'left', 'RIGHT'])(
+		'stops an Element Selector of %s, which the api reads as an edge',
+		(sel) => {
+			expect(
+				messageOf(() => build({ type: 'scroll', scrollTo: 'element', scrollSelector: sel })),
+			).toBe(`Action 1 (Scroll): Element Selector can't be ${sel}`);
+		},
+	);
+
+	it('sends a more specific selector for an element named like an edge', () => {
+		expect(build({ type: 'scroll', scrollTo: 'element', scrollSelector: 'body top' })).toEqual([
+			{ type: 'scroll', to: 'body top' },
+		]);
+	});
+
+	it.each([
+		['Milliseconds', { type: 'wait', ms: 'abc' }, 'Action 1 (Wait): Milliseconds must be a number'],
+		['Milliseconds', { type: 'wait', ms: null }, 'Action 1 (Wait): Milliseconds must be a number'],
+		[
+			'Milliseconds',
+			{ type: 'wait', ms: 60001 },
+			'Action 1 (Wait): Milliseconds must be from 0 to 60000',
+		],
+		[
+			'Pixels',
+			{ type: 'scroll', scrollTo: 'pixels', pixels: '' },
+			'Action 1 (Scroll): Pixels must be a number',
+		],
+		[
+			'Duration',
+			{ type: 'scroll', scrollSpeed: 'custom', durationMs: -1 },
+			'Action 1 (Scroll): Duration (Milliseconds) must be from 0 to 60000',
+		],
+		[
+			'X',
+			{ type: 'hover', hoverOn: 'point', x: 10001, y: 0 },
+			'Action 1 (Hover): X must be from 0 to 10000',
+		],
+		[
+			'Y',
+			{ type: 'hover', hoverOn: 'point', x: 0, y: 'abc' },
+			'Action 1 (Hover): Y must be a number',
+		],
+	])('stops a bad %s by the row, without sending NaN', (_field, row, message) => {
+		expect(messageOf(() => build(row as never))).toBe(message);
+	});
+
+	it('takes a number given as text, as an expression may give it', () => {
+		expect(build({ type: 'wait', ms: '250' as never })).toEqual([{ type: 'wait', ms: 250 }]);
+	});
+
+	it.each(['\u000b', '\f', '\u0085', ' ', ' '])('stops Text with the line break %j', (ch) => {
+		expect(messageOf(() => build({ type: 'type', selector: 'input', text: `a${ch}b` }))).toBe(
+			'Action 1 (Type): Text may not have line breaks or tabs',
+		);
+	});
+
+	it('sends an option value of spaces as typed', () => {
+		expect(build({ type: 'select', selector: 'select', selectBy: 'value', option: ' ' })).toEqual([
+			{ type: 'select', selector: 'select', value: ' ' },
+		]);
+	});
+
+	it('still needs an option value', () => {
+		expect(
+			messageOf(() => build({ type: 'select', selector: 'select', selectBy: 'value', option: '' })),
+		).toBe('Action 1 (Select) needs an Option');
 	});
 });
