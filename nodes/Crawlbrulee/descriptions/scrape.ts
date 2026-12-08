@@ -55,6 +55,212 @@ const pdfShow = { ...urlShow, pdf: [true] };
 
 const PDF_DOCS =
 	'Layouts and limits: <a href="https://crawlbrulee.com/docs/scrape/pdf">PDF docs</a>';
+
+const ACTIONS_DOCS =
+	'Rules and limits: <a href="https://crawlbrulee.com/docs/scrape/actions">actions docs</a>';
+
+/** Show a field of one Actions row only for these action types. */
+const forTypes = (...type: string[]) => ({ show: { type } });
+
+/** The fields of one Actions row. Each type shows only the fields it takes. */
+const actionFields: INodeProperties[] = [
+	{
+		displayName: 'Type',
+		name: 'type',
+		type: 'options',
+		// the other fields of the row show by Type, which an expression can't drive
+		noDataExpression: true,
+		options: [
+			{ name: 'Click', value: 'click', description: 'Click an element (a tap on mobile)' },
+			{
+				name: 'Hover',
+				value: 'hover',
+				description: 'Move the mouse over an element or a point. Always skipped on mobile.',
+			},
+			{ name: 'Scroll', value: 'scroll', description: 'Scroll the page' },
+			{
+				name: 'Select',
+				value: 'select',
+				description: 'Pick an option in a dropdown (a select element)',
+			},
+			{
+				name: 'Type',
+				value: 'type',
+				description:
+					'Type text into a field, such as a search box. Click its button next to send it.',
+			},
+			{ name: 'Wait', value: 'wait', description: 'Pause for a set time' },
+			{
+				name: 'Wait For',
+				value: 'wait_for',
+				description: 'Wait until an element is on the page and visible, up to 10 seconds',
+			},
+		],
+		default: 'click',
+	},
+	{
+		displayName: 'CSS Selector',
+		name: 'selector',
+		type: 'string',
+		default: '',
+		placeholder: 'e.g. #load-more',
+		description: 'The element to act on: the first match on the page',
+		displayOptions: forTypes('click', 'type', 'select', 'wait_for'),
+	},
+	{
+		displayName: 'Milliseconds',
+		name: 'ms',
+		type: 'number',
+		typeOptions: { minValue: 0, maxValue: 60000 },
+		default: 1000,
+		description: 'How long to wait, up to 60,000',
+		displayOptions: forTypes('wait'),
+	},
+	{
+		displayName: 'Scroll To',
+		name: 'scrollTo',
+		type: 'options',
+		options: [
+			{ name: 'Bottom', value: 'bottom', description: 'The bottom of the page' },
+			{ name: 'By Pixels', value: 'pixels', description: 'Down by a number of pixels' },
+			{
+				name: 'Element',
+				value: 'element',
+				description: 'Bring an element to the middle of the window',
+			},
+			{ name: 'Left', value: 'left', description: 'The left edge of the page' },
+			{ name: 'Right', value: 'right', description: 'The right edge of the page' },
+			{ name: 'Top', value: 'top', description: 'The top of the page' },
+		],
+		default: 'bottom',
+		displayOptions: forTypes('scroll'),
+	},
+	{
+		displayName: 'Pixels',
+		name: 'pixels',
+		type: 'number',
+		default: 1000,
+		description: 'How far to scroll down. Negative scrolls up.',
+		displayOptions: { show: { type: ['scroll'], scrollTo: ['pixels'] } },
+	},
+	{
+		displayName: 'Element Selector',
+		name: 'scrollSelector',
+		type: 'string',
+		default: '',
+		placeholder: 'e.g. #reviews',
+		description: 'The element to scroll to: the first match on the page',
+		displayOptions: { show: { type: ['scroll'], scrollTo: ['element'] } },
+	},
+	{
+		displayName: 'Scroll Speed',
+		name: 'scrollSpeed',
+		type: 'options',
+		options: [
+			{
+				name: 'Steady',
+				value: 'steady',
+				description: 'A steady pace, up to 5 seconds, so images further down can load on the way',
+			},
+			{ name: 'Instant', value: 'instant', description: 'Jump at once' },
+			{ name: 'Custom', value: 'custom', description: 'Set how long the scroll takes' },
+		],
+		default: 'steady',
+		displayOptions: forTypes('scroll'),
+	},
+	{
+		displayName: 'Duration (Milliseconds)',
+		name: 'durationMs',
+		type: 'number',
+		typeOptions: { minValue: 0, maxValue: 60000 },
+		default: 2000,
+		description: 'How long the scroll takes, in milliseconds',
+		displayOptions: { show: { type: ['scroll'], scrollSpeed: ['custom'] } },
+	},
+	{
+		displayName: 'Hover On',
+		name: 'hoverOn',
+		type: 'options',
+		options: [
+			{ name: 'Element', value: 'element' },
+			{ name: 'Point', value: 'point', description: 'A point in the window, in pixels' },
+		],
+		default: 'element',
+		displayOptions: forTypes('hover'),
+	},
+	{
+		displayName: 'Element Selector',
+		name: 'hoverSelector',
+		type: 'string',
+		default: '',
+		placeholder: 'e.g. .menu',
+		description: 'The element to move the mouse over: the first match on the page',
+		displayOptions: { show: { type: ['hover'], hoverOn: ['element'] } },
+	},
+	{
+		displayName: 'X',
+		name: 'x',
+		type: 'number',
+		typeOptions: { minValue: 0, maxValue: 10000 },
+		default: 0,
+		description: 'Pixels from the left edge of the window',
+		displayOptions: { show: { type: ['hover'], hoverOn: ['point'] } },
+	},
+	{
+		displayName: 'Y',
+		name: 'y',
+		type: 'number',
+		typeOptions: { minValue: 0, maxValue: 10000 },
+		default: 0,
+		description: 'Pixels from the top edge of the window',
+		displayOptions: { show: { type: ['hover'], hoverOn: ['point'] } },
+	},
+	{
+		displayName: 'Text',
+		name: 'text',
+		type: 'string',
+		default: '',
+		description:
+			'1 to 200 characters, with no line breaks or tabs. Typing takes up to 90 ms a character.',
+		displayOptions: forTypes('type'),
+	},
+	{
+		displayName: 'Clear First',
+		name: 'clear',
+		type: 'boolean',
+		default: false,
+		description: 'Whether to empty the field before typing',
+		displayOptions: forTypes('type'),
+	},
+	{
+		displayName: 'Pick By',
+		name: 'selectBy',
+		type: 'options',
+		options: [
+			{ name: 'Label', value: 'label', description: 'The option text as the page shows it' },
+			{ name: 'Value', value: 'value', description: "The option's value" },
+		],
+		default: 'label',
+		displayOptions: forTypes('select'),
+	},
+	{
+		displayName: 'Option',
+		name: 'option',
+		type: 'string',
+		default: '',
+		placeholder: 'e.g. Price: low to high',
+		description: 'The label or value of the option to pick',
+		displayOptions: forTypes('select'),
+	},
+	{
+		displayName: 'Optional',
+		name: 'optional',
+		type: 'boolean',
+		default: false,
+		description:
+			'Whether to go on with the next action if this one fails. It is then reported as skipped.',
+	},
+];
 const jobShow = { resource: ['scrape'], operation: ['getScrapeStatus', 'getScrapeResult'] };
 
 export const scrapeOperations: INodeProperties = {
@@ -215,6 +421,23 @@ export const scrapeFields: INodeProperties[] = [
 		],
 	},
 	{
+		displayName: 'Actions',
+		name: 'actions',
+		type: 'fixedCollection',
+		typeOptions: { multipleValues: true, sortable: true },
+		placeholder: 'Add Action',
+		default: {},
+		description: `Things to do on the page, in order, before it is read: click a button, type in a search box, pick an option, scroll, or wait for something to appear. Every output, the screenshot and the PDF included, shows the page as the actions left it. Up to 12 actions and 60 seconds in total. A list that does something runs in a browser, is billed as a browser scrape and is never cached; the actions themselves cost no extra credits. When an action fails, the list stops and the page still comes back, with the actions_incomplete warning; each action's result is in actions. If a try fails and is retried, the actions run again from the start, so don't use them for something that must happen only once, like placing an order. ${ACTIONS_DOCS}.`,
+		displayOptions: { show: urlShow },
+		options: [
+			{
+				name: 'action',
+				displayName: 'Action',
+				values: actionFields,
+			},
+		],
+	},
+	{
 		displayName: 'Screenshot',
 		name: 'screenshotType',
 		type: 'options',
@@ -236,13 +459,15 @@ export const scrapeFields: INodeProperties[] = [
 		displayOptions: { show: screenshotShow },
 		options: [
 			{
-				displayName: 'Actions Before',
+				// Deprecated: kept so saved workflows keep their rows. They are sent as Actions now.
+				displayName: 'Actions Before (Deprecated)',
 				name: 'actionsBefore',
 				type: 'fixedCollection',
 				typeOptions: { multipleValues: true },
 				placeholder: 'Add Action',
 				default: {},
-				description: 'Waits and scrolls performed before the capture, at most 5',
+				description:
+					'Waits and scrolls before the capture, at most 5. Use Actions instead: it takes these and more. Rows here are sent as Actions, and you cannot use both.',
 				options: [
 					{
 						name: 'action',

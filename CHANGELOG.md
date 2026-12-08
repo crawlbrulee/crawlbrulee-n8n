@@ -4,6 +4,28 @@ all notable changes to `n8n-nodes-crawlbrulee` are documented here.
 
 this project follows [Semantic Versioning](https://semver.org).
 
+## 1.4.0 (unreleased)
+
+### added
+
+- **click, type, scroll and more before the page is read.** the new **Actions** list on **Scrape URL** and **Scrape URL (Async)** lets you act on a page first: click a "load more" button, type in a search box, pick an option from a dropdown, scroll, or wait for something to appear. you get the page as it looks after that, in every output, screenshots and pdfs too. add one row per action and pick its **Type**: Wait, Wait For, Click, Type, Select, Scroll or Hover. each type shows only the fields it needs. mark a row **Optional** to go on if it fails.
+- **you see what happened to each action.** the item's `actions` lists each action as `ok`, `failed`, `skipped` or `not_run`. if one failed, you still get the page as it was at that point, and `warnings` has `actions_incomplete`.
+- **mistakes are caught early.** a row with a missing field, a number that isn't one or is out of range (an expression can get past the field's own limits), a **Text** over 200 characters or with a line break or tab, an **Element Selector** of just `top`, `bottom`, `left` or `right`, which the api reads as an edge of the page, or more than 12 rows stops the node before anything is sent or billed. the error names the row by its number and type, never by the text you typed.
+- good to know: up to 12 actions and 60 seconds per request. a list that does something runs in a browser, so the scrape is billed as a browser scrape, and it is never cached. the actions themselves cost no extra credits. a click that loads a new page is followed, and the rest of the list runs there. a scrape with a **Type** action has a lower rate limit of its own. if a try fails and is retried, the actions run again from the start, so don't use them for something that must happen only once, like placing an order. see [actions](https://crawlbrulee.com/docs/scrape/actions).
+
+### deprecated
+
+- **Actions Before** under **Screenshot Options** is now **Actions Before (Deprecated)**. use **Actions** instead: it takes the same waits and scrolls, and more. a saved workflow that uses it keeps working: its rows are now sent as **Actions**, ahead of the api removing the old field on 2027-02-01. a node can't use both.
+
+### fixed
+
+- an **Actions Before** row saved without a **Type** was sent as a scroll. it is now a Wait, the field's default. a value that isn't a number now stops the node instead of reaching the api as `null`.
+
+### compatibility
+
+- a saved workflow sends the same request as before, unless it uses **Actions Before**: those rows now go out as `actions` instead of `actions_before`, which the api runs the same way, at the same time. the node still ships no runtime dependencies.
+- the User-Agent header carries `n8n-nodes-crawlbrulee/1.4.0`, and the types come from `@crawlbrulee/sdk` 1.7.0.
+
 ## 1.3.0 (2026-11-20)
 
 ### changed
