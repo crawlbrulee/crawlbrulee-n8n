@@ -4,7 +4,7 @@ all notable changes to `n8n-nodes-crawlbrulee` are documented here.
 
 this project follows [Semantic Versioning](https://semver.org).
 
-## 1.4.0 (unreleased)
+## 1.4.0 (2026-12-10)
 
 ### added
 
