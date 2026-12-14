@@ -26,6 +26,9 @@ export const EXTRACT_KEYS: ExtractKey[] = [
 
 export type ProxyChoice = 'auto' | 'basic' | 'advanced';
 
+/** What a sync scrape or a map does when every concurrency slot of the plan is in use. */
+export type Priority = 'normal' | 'high';
+
 /** One row of the Elements list in the UI. */
 export interface ElementRow {
 	name?: string;
@@ -77,7 +80,14 @@ export type ScrapeExtractBody = Omit<ScrapeExtract, 'screenshot'> & {
 	screenshot?: ScreenshotRequestBody;
 	pdf?: ScrapePdfRequest;
 };
-export type ScrapeRequestBody = Omit<ScrapeRequest, 'extract'> & { extract?: ScrapeExtractBody };
+/** The fields Scrape URL and Scrape URL (Async) share. */
+type SharedScrapeBody = Omit<ScrapeRequest, 'extract'> & { extract?: ScrapeExtractBody };
+
+/**
+ * `priority` is local until the sdk ships it. Only the sync scrape takes it: the async
+ * scrape refuses it, so `AsyncScrapeRequestBody` has no such field.
+ */
+export type ScrapeRequestBody = SharedScrapeBody & { priority?: Priority };
 export type AsyncScrapeRequestBody = Omit<AsyncScrapeRequest, 'extract'> & {
 	extract?: ScrapeExtractBody;
 };
@@ -247,6 +257,8 @@ export interface ScrapeParams {
 		elementsJson?: string | Record<string, unknown>;
 		headers?: { header?: HeaderRow[] };
 		cookies?: { cookie?: CookieRow[] };
+		/** Scrape URL only. The editor hides it on Scrape URL (Async). */
+		priority?: Priority;
 	};
 	webhookUrl?: string;
 	webhookMetadata?: string | Record<string, unknown>;
@@ -718,11 +730,30 @@ function noValue(
 	});
 }
 
+/** `priority` from the Options value. Undefined unless the user added the option. */
+export function buildPriority(value: unknown): Priority | undefined {
+	if (value === 'normal' || value === 'high') {
+		return value;
+	}
+	return undefined;
+}
+
+/** The body of a Scrape URL request. */
 export function buildScrapeBody(
 	node: INode,
 	itemIndex: number,
 	p: ScrapeParams,
 ): ScrapeRequestBody {
+	const body: ScrapeRequestBody = buildSharedScrapeBody(node, itemIndex, p);
+	const priority = buildPriority(p.options?.priority);
+	if (priority !== undefined) {
+		body.priority = priority;
+	}
+	return body;
+}
+
+/** The fields both scrape operations send. Never `priority`: the async scrape refuses it. */
+function buildSharedScrapeBody(node: INode, itemIndex: number, p: ScrapeParams): SharedScrapeBody {
 	const chosen = new Set(p.extract ?? []);
 	const elements = buildElements(node, itemIndex, p);
 	if (chosen.size === 0 && !elements && p.screenshotType === 'none' && p.pdf !== true) {
@@ -743,7 +774,7 @@ export function buildScrapeBody(
 	const pdf = buildPdf(node, itemIndex, p);
 	if (pdf) extract.pdf = pdf;
 
-	const body: ScrapeRequestBody = { url: p.url, extract };
+	const body: SharedScrapeBody = { url: p.url, extract };
 	const actions = buildActions(node, itemIndex, p);
 	if (actions) body.actions = actions;
 	const o = p.options ?? {};
@@ -794,7 +825,8 @@ export function buildAsyncScrapeBody(
 	itemIndex: number,
 	p: ScrapeParams,
 ): AsyncScrapeRequestBody {
-	const body: AsyncScrapeRequestBody = buildScrapeBody(node, itemIndex, p);
+	// a Priority saved before the operation was switched to async is left out
+	const body: AsyncScrapeRequestBody = buildSharedScrapeBody(node, itemIndex, p);
 	const url = (p.webhookUrl ?? '').trim();
 	const metadata = parseMetadata(node, itemIndex, p.webhookMetadata);
 	if (!url) {

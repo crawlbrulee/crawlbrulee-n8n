@@ -22,6 +22,28 @@ export const proxyOption: INodeProperties = {
 	description: 'Proxy tier used to fetch the page',
 };
 
+/**
+ * Priority, for Scrape URL and Map Website only: the async scrape refuses it. It sits in
+ * Options, so the request carries it only once the user adds it.
+ */
+export const priorityOption: INodeProperties = {
+	displayName: 'Priority',
+	name: 'priority',
+	type: 'options',
+	options: [
+		{
+			name: 'High',
+			value: 'high',
+			description:
+				'Wait up to 30 seconds for a free slot, ahead of your waiting async jobs. The call can take up to 30 seconds longer.',
+		},
+		{ name: 'Normal', value: 'normal', description: 'Fail at once with a concurrency limit error' },
+	],
+	default: 'normal',
+	description:
+		'What to do when every concurrency slot of your plan is in use. High waits up to 30 seconds for a free slot instead of failing at once. Same price. <a href="https://crawlbrulee.com/docs/rate-limits#priority">Priority docs</a>.',
+};
+
 export const cacheMaxAgeOption = (defaultText: string): INodeProperties => ({
 	displayName: 'Cache Max Age',
 	name: 'cacheMaxAge',

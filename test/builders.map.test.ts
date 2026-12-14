@@ -206,3 +206,18 @@ describe('map fields for sitemap files', () => {
 		).toEqual({ url });
 	});
 });
+
+describe('map priority', () => {
+	it('sends priority only when the user sets it', () => {
+		const url = 'https://example.com';
+		expect(buildMapBody(node, 0, { url, options: { priority: 'high' } })).toEqual({
+			url,
+			priority: 'high',
+		});
+		expect(buildMapBody(node, 0, { url, options: { priority: 'normal' } })).toEqual({
+			url,
+			priority: 'normal',
+		});
+		expect(buildMapBody(node, 0, { url, options: {} })).not.toHaveProperty('priority');
+	});
+});

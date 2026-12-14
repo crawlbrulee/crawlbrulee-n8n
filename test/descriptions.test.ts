@@ -132,6 +132,29 @@ describe('crawlbrulee node properties', () => {
 		expect(names).not.toContain('cookies');
 	});
 
+	it('offers Priority under Options of Scrape URL and Map Website, not of Scrape URL (Async)', () => {
+		const scrape = find('options', (p) => p.displayOptions?.show?.resource?.[0] === 'scrape')[0];
+		const map = find('options', (p) => p.displayOptions?.show?.resource?.[0] === 'map')[0];
+		const scrapePriority = (scrape.options as INodeProperties[]).find(
+			(o) => o.name === 'priority',
+		)!;
+		const mapPriority = (map.options as INodeProperties[]).find((o) => o.name === 'priority')!;
+		for (const priority of [scrapePriority, mapPriority]) {
+			expect(priority.displayName).toBe('Priority');
+			expect(priority.type).toBe('options');
+			expect(priority.default).toBe('normal');
+			expect((priority.options as INodePropertyOptions[]).map((o) => o.value).sort()).toEqual([
+				'high',
+				'normal',
+			]);
+			expect(priority.description).toContain('https://crawlbrulee.com/docs/rate-limits#priority');
+		}
+		// the scrape Options collection also shows on Scrape URL (Async): Priority hides itself there
+		expect(scrape.displayOptions?.show?.operation).toEqual(['scrape', 'scrapeAsync']);
+		expect(scrapePriority.displayOptions?.show?.['/operation']).toEqual(['scrape']);
+		expect(mapPriority.displayOptions).toBeUndefined();
+	});
+
 	it('shows webhook fields only for async scrape', () => {
 		expect(find('webhookUrl')[0].displayOptions?.show?.operation).toEqual(['scrapeAsync']);
 		expect(find('webhookMetadata')[0].displayOptions?.show?.operation).toEqual(['scrapeAsync']);
@@ -244,6 +267,7 @@ describe('crawlbrulee node properties', () => {
 			'maxUrls',
 			'modifiedSince',
 			'page',
+			'priority',
 			'proxy',
 			'sitemapOnly',
 			'sitemapUrl',

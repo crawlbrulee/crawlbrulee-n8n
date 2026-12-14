@@ -638,3 +638,32 @@ describe('buildAsyncScrapeBody', () => {
 		).toThrow(/^Webhook Metadata must be a JSON object$/);
 	});
 });
+
+describe('priority', () => {
+	it('sends priority on Scrape URL only when the user sets it', () => {
+		expect(buildScrapeBody(node, 0, base({ options: { priority: 'high' } }))).toMatchObject({
+			priority: 'high',
+		});
+		expect(buildScrapeBody(node, 0, base({ options: { priority: 'normal' } }))).toMatchObject({
+			priority: 'normal',
+		});
+		// left out, the request has no priority: the api's own default applies
+		expect(buildScrapeBody(node, 0, base())).not.toHaveProperty('priority');
+	});
+
+	it('ignores a value that is not Normal or High', () => {
+		const options = { priority: 'urgent' } as unknown as ScrapeParams['options'];
+		expect(buildScrapeBody(node, 0, base({ options }))).not.toHaveProperty('priority');
+	});
+
+	it('never sends priority on Scrape URL (Async), which refuses it', () => {
+		// a value saved before the operation was switched to async
+		const body = buildAsyncScrapeBody(
+			node,
+			0,
+			base({ options: { priority: 'high' }, webhookUrl: 'https://hook.example/x' }),
+		);
+		expect(body).not.toHaveProperty('priority');
+		expect(body).toMatchObject({ webhook: { url: 'https://hook.example/x' } });
+	});
+});

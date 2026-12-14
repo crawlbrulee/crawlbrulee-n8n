@@ -150,9 +150,25 @@ set the node's "On Error" setting to continue and a failed item comes back as `{
 
 a page the site really served is a normal item, whatever its status. a 404, 410 or 503 page comes back with its content, like any other page. it is not a node error, so "On Error" never sees it. when the status matters to your workflow, check it before you use the content — for example an **If** node on `{{ $json.page_status_code }}` is less than 400.
 
+### when an async job fails
+
+a failed job, on **Get Scrape Status** and in the trigger's item, has `status` `failed`, the failure type in `error` and the text in `error_msg`: what went wrong and what to do. the node passes both through unchanged. the types are:
+
+| `error` | what it means |
+|---|---|
+| `queue_timeout` | the job waited too long to start, so it was not run. not billed |
+| `insufficient_credits` | your account did not have enough credits left when the job was about to start, so it was not run. not billed |
+| `scrape_failed` | any other failure |
+
+treat a type you don't know as `scrape_failed`. an older api sent only a sentence in `error` and no `error_msg`, so read `error_msg` first and fall back to `error`. **Get Scrape Result** on a failed job is a node error that shows the text and the failure type.
+
 ### zero data retention
 
 turn on **Zero Data Retention** under **Options** of **Scrape URL**, **Scrape URL (Async)** or **Map Website** to keep the result out of the shared cache. anything stored to deliver it is kept for 24 hours, then deleted. it adds 1 credit and must be enabled for your organization. if it is not, the call fails with a clear message and costs no credits. see [zero data retention](https://crawlbrulee.com/docs/zero-data-retention).
+
+### priority
+
+when every concurrency slot of your plan is in use, a new call fails at once with a concurrency limit error. running scrapes, maps and async jobs share those slots, so this can happen while your async jobs run at your plan's full concurrency. add **Priority** under **Options** of **Scrape URL** or **Map Website** and set it to High to wait up to 30 seconds for a free slot instead, ahead of your waiting async jobs. if no slot frees up in that time, the call fails the same way. it costs the same, and a High call can take up to 30 seconds longer. **Scrape URL (Async)** has no Priority. leave the option out and the request carries no priority. see [priority](https://crawlbrulee.com/docs/rate-limits#priority).
 
 ### headers and cookies
 
@@ -222,7 +238,7 @@ with the secret set, the trigger checks the HMAC-SHA256 signature on every deliv
 
 ## errors
 
-the node turns api errors into messages you can act on: a rate limit says how long to wait, a Zero Data Retention request your organization cannot make yet says to turn the option off or ask us to enable it, out of credits and concurrency limit are each named, an anti-bot block says so with no retry hint, a scrape error points you at the Advanced proxy tier and at Require JS, and a site we could not reach at all (for example it timed out, or its certificate is bad) tells you to check the url and try again later. the raw response stays on the error for the n8n error view, and every error name is in the [error reference](https://crawlbrulee.com/docs/errors).
+the node turns api errors into messages you can act on: a rate limit says how long to wait, a Zero Data Retention request your organization cannot make yet says to turn the option off or ask us to enable it, out of credits and concurrency limit are each named (the concurrency limit message points you at **Priority**), a full async queue says that nothing was created or billed and to wait for some jobs to start before you submit again, an anti-bot block says so with no retry hint, a scrape error points you at the Advanced proxy tier and at Require JS, and a site we could not reach at all (for example it timed out, or its certificate is bad) tells you to check the url and try again later. the raw response stays on the error for the n8n error view, and every error name is in the [error reference](https://crawlbrulee.com/docs/errors).
 
 ## development
 

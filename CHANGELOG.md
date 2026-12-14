@@ -4,6 +4,24 @@ all notable changes to `n8n-nodes-crawlbrulee` are documented here.
 
 this project follows [Semantic Versioning](https://semver.org).
 
+## unreleased
+
+### added
+
+- **Priority** under **Options** of **Scrape URL** and **Map Website**: Normal or High. it only matters when every concurrency slot of your plan is in use. running scrapes, maps and async jobs share those slots, so this can happen while your async jobs run at your plan's full concurrency. Normal fails at once with a concurrency limit error, as before. High waits up to 30 seconds for a free slot instead, ahead of your waiting async jobs, so the call can take up to 30 seconds longer. if no slot frees up in that time, it fails the same way. same price. **Scrape URL (Async)** has no Priority. see [priority](https://crawlbrulee.com/docs/rate-limits#priority).
+- **a clear message when your async queue is full.** when your account already has as many async scrapes waiting to start as it may hold, **Scrape URL (Async)** now fails with a message that says how many may wait (when the api sends the number), that nothing was created or billed, and to wait for some jobs to start before you submit again. it is not a rate limit, so retrying at once won't help.
+
+### changed
+
+- the concurrency limit error now says that Priority High, on **Scrape URL** and **Map Website**, waits up to 30 seconds for a free slot. only those two operations get this error now: an async job waits as `pending` instead.
+- a 429 answer with an error name this version doesn't know now reads as a rate limit, with how long to wait when the api says.
+- **Get Scrape Result** on a failed job now shows the failure type next to the api's text, for example `Failure type: queue_timeout.`
+- a failed job on **Get Scrape Status** and in the crawlbrulee Trigger's item carries the failure type in `error` (`queue_timeout`, `insufficient_credits` or `scrape_failed`) and the text in `error_msg`. the node passes both through unchanged, and the readme says what each type means. an older api sent only a sentence in `error`.
+
+### compatibility
+
+- the request carries `priority` only when you add the option, so a saved workflow sends the same request as before. the node still ships no runtime dependencies.
+
 ## 1.4.0 (2026-12-10)
 
 ### added

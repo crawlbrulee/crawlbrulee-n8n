@@ -3,6 +3,7 @@ import {
 	cacheMaxAgeOption,
 	countryOption,
 	localeOption,
+	priorityOption,
 	proxyOption,
 	zeroDataRetentionOption,
 } from './shared';
@@ -282,7 +283,7 @@ export const scrapeOperations: INodeProperties = {
 			value: 'getScrapeStatus',
 			action: 'Get scrape status',
 			description:
-				'Check whether an async scrape is pending, running, done or failed. Available for 24 hours after it was submitted.',
+				'Check whether an async scrape is pending, running, done or failed. A failed job has its failure type in error and what to do in error_msg. Available for 24 hours after it was submitted.',
 		},
 		{
 			name: 'Scrape URL',
@@ -728,6 +729,11 @@ export const scrapeFields: INodeProperties[] = [
 				],
 			},
 			localeOption,
+			{
+				...priorityOption,
+				// the Options collection is shared with Scrape URL (Async), which refuses priority
+				displayOptions: { show: { '/operation': ['scrape'] } },
+			},
 			proxyOption,
 			{
 				displayName: 'Remove Ads & Popups',

@@ -2,16 +2,17 @@ import type { INode } from 'n8n-workflow';
 import { NodeOperationError } from 'n8n-workflow';
 import type { MapRequest, MapTypes } from '@crawlbrulee/sdk';
 import { DateTime, IANAZone } from 'luxon';
-import { isSet, parseCacheMaxAge, type ProxyChoice } from './scrape';
+import { buildPriority, isSet, parseCacheMaxAge, type Priority, type ProxyChoice } from './scrape';
 
 /** What a map returns: page addresses, sitemap files, or both. */
 export type MapEntries = 'pages' | 'sitemaps' | 'all';
 
 /**
- * The request fields `max_results`, `sitemap_url`, `depth`, `entries` and `modified_since`,
- * local until the sdk ships them. Then remove this and use `MapRequest` again.
+ * The request fields `max_results`, `sitemap_url`, `depth`, `entries`, `modified_since` and
+ * `priority`, local until the sdk ships them. Then remove this and use `MapRequest` again.
  */
 export type MapRequestBody = MapRequest & {
+	priority?: Priority;
 	max_results?: number;
 	sitemap_url?: string;
 	depth?: number;
@@ -38,6 +39,7 @@ export interface MapParams {
 		depth?: number;
 		entries?: MapEntries;
 		modifiedSince?: string;
+		priority?: Priority;
 	};
 }
 
@@ -137,6 +139,10 @@ export function buildMapBody(
 	}
 	const since = String(o.modifiedSince ?? '').trim();
 	if (since !== '') body.modified_since = modifiedSince(since, timeZone);
+	const priority = buildPriority(o.priority);
+	if (priority !== undefined) {
+		body.priority = priority;
+	}
 
 	return body;
 }

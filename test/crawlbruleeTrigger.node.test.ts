@@ -132,6 +132,29 @@ describe('CrawlbruleeTrigger', () => {
 		});
 	});
 
+	it('passes a failed job through unchanged, with the new error fields or only the old one', async () => {
+		const failedEvent = (data: Record<string, unknown>) =>
+			JSON.stringify({
+				event_id: 'evt_failed',
+				timestamp: '2026-12-14T00:00:00Z',
+				event: 'scrape.complete',
+				data: { job_id: 'job_f', status: 'failed', url: 'https://x', ...data },
+			});
+		const withType = {
+			error: 'queue_timeout',
+			error_msg: 'The job waited too long to start, so it was not run. Submit it again.',
+		};
+		const newer = await node.webhook.call(
+			ctx(failedEvent(withType), {}, { fetchResult: true }).self,
+		);
+		expect(newer.workflowData?.[0][0].json).toMatchObject({ status: 'failed', ...withType });
+		// an older api sent a sentence in error and no error_msg
+		const older = await node.webhook.call(ctx(failedEvent({ error: 'Fetch failed.' }), {}).self);
+		const olderJson = older.workflowData?.[0][0].json;
+		expect(olderJson).toMatchObject({ status: 'failed', error: 'Fetch failed.' });
+		expect(olderJson).not.toHaveProperty('error_msg');
+	});
+
 	it('fetches the result for a 404 page like any finished job', async () => {
 		const raw = JSON.stringify({
 			event_id: 'evt_404b',

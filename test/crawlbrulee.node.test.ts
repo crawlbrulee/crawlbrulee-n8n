@@ -290,6 +290,40 @@ describe('Crawlbrulee node', () => {
 		}
 	});
 
+	it('sends Priority on Scrape URL and Map Website, never on Scrape URL (Async)', async () => {
+		const scrapeFields = {
+			resource: 'scrape',
+			url: 'https://example.com',
+			extract: ['markdown'],
+			screenshotType: 'none',
+			screenshotOptions: {},
+			options: { priority: 'high' },
+		};
+		const ok = { statusCode: 200, body: {} };
+
+		const sync = ctx({ ...scrapeFields, operation: 'scrape' }, ok);
+		await node.execute.call(sync.self);
+		expect(sync.httpRequestWithAuthentication.mock.calls[0][1].body.priority).toBe('high');
+
+		const map = ctx(
+			{
+				resource: 'map',
+				operation: 'map',
+				url: 'https://example.com',
+				options: { priority: 'high' },
+			},
+			ok,
+		);
+		await node.execute.call(map.self);
+		expect(map.httpRequestWithAuthentication.mock.calls[0][1].body.priority).toBe('high');
+
+		const job = ctx({ ...scrapeFields, operation: 'scrapeAsync' }, ok);
+		await node.execute.call(job.self);
+		const asyncCall = job.httpRequestWithAuthentication.mock.calls[0][1];
+		expect(asyncCall.url).toBe('https://api.crawlbrulee.com/api/scrape/async');
+		expect(asyncCall.body).not.toHaveProperty('priority');
+	});
+
 	it('passes the map usage fields through', async () => {
 		const body = {
 			links: [],

@@ -1,5 +1,11 @@
 import type { INodeProperties } from 'n8n-workflow';
-import { cacheMaxAgeOption, countryOption, proxyOption, zeroDataRetentionOption } from './shared';
+import {
+	cacheMaxAgeOption,
+	countryOption,
+	priorityOption,
+	proxyOption,
+	zeroDataRetentionOption,
+} from './shared';
 
 export const mapOperations: INodeProperties = {
 	displayName: 'Operation',
@@ -124,6 +130,7 @@ export const mapFields: INodeProperties[] = [
 				default: 1,
 				description: '1-based page of results to return',
 			},
+			priorityOption,
 			proxyOption,
 			{
 				displayName: 'Sitemap Only',

@@ -51,11 +51,74 @@ describe('describeApiError', () => {
 		expect(
 			describeApiError(429, body('usage_allocation_error', 'x', { reason: 'concurrency_limit' }))
 				.message,
-		).toBe('Concurrency limit reached.');
+		).toBe(
+			'Concurrency limit reached. On Scrape URL and Map Website, Priority High waits up to 30 seconds for a free slot.',
+		);
 		expect(
 			describeApiError(500, body('usage_allocation_error', 'odd', { reason: 'internal_error' }))
 				.message,
 		).toBe('odd');
+	});
+
+	it('explains a full async queue, which is not a rate limit', () => {
+		const r = describeApiError(
+			429,
+			body('queue_full', 'Too many jobs waiting.', {
+				error_name: 'queue_full',
+				max_waiting_jobs: 50,
+			}),
+		);
+		expect(r.message).toBe(
+			'Your account already has as many async scrapes waiting to start as it may hold (50). Nothing was created or billed. Wait for some of them to start, then try again.',
+		);
+		expect(r.message).not.toMatch(/rate limit|retry after/i);
+		// without the number, the same text without it
+		expect(describeApiError(429, body('queue_full', 'Too many jobs waiting.')).message).toBe(
+			'Your account already has as many async scrapes waiting to start as it may hold. Nothing was created or billed. Wait for some of them to start, then try again.',
+		);
+	});
+
+	it('reads a 429 with a name this version does not know as a rate limit', () => {
+		expect(
+			describeApiError(429, body('some_new_limit', 'Slow down', { retry_after_ms: 3000 })).message,
+		).toBe('crawlbrulee rate limit reached. Retry after 3000 ms.');
+		expect(describeApiError(429, body('some_new_limit', 'Slow down')).message).toBe(
+			'crawlbrulee rate limit reached.',
+		);
+		// other statuses keep the api's own message
+		expect(describeApiError(400, body('some_new_error', 'Bad thing')).message).toBe('Bad thing');
+	});
+
+	it('shows the text of a failed job with its failure type', () => {
+		const failed = (error: unknown) =>
+			describeApiError(
+				400,
+				body(
+					'job_failed',
+					'The job waited too long to start, so it was not run. Submit it again.',
+					{
+						error_name: 'job_failed',
+						error,
+					},
+				),
+			).message;
+		expect(failed('queue_timeout')).toBe(
+			'The job waited too long to start, so it was not run. Submit it again. Failure type: queue_timeout.',
+		);
+		expect(failed('insufficient_credits')).toMatch(/Failure type: insufficient_credits\.$/);
+		expect(failed('scrape_failed')).toMatch(/Failure type: scrape_failed\.$/);
+		// a type this version doesn't know counts as scrape_failed
+		expect(failed('some_new_type')).toMatch(/Failure type: scrape_failed\.$/);
+		// no type, or a sentence instead of one: the text alone
+		expect(failed(undefined)).toBe(
+			'The job waited too long to start, so it was not run. Submit it again.',
+		);
+		expect(failed('Something broke.')).toBe(
+			'The job waited too long to start, so it was not run. Submit it again.',
+		);
+		expect(describeApiError(400, body('job_failed', '', { error: 'queue_timeout' })).message).toBe(
+			'The async scrape failed. Failure type: queue_timeout.',
+		);
 	});
 
 	it('appends the scrape_error hint', () => {
