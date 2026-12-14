@@ -6,6 +6,8 @@ this project follows [Semantic Versioning](https://semver.org).
 
 ## unreleased
 
+## 1.5.0 (2026-12-15)
+
 ### added
 
 - **Priority** under **Options** of **Scrape URL** and **Map Website**: Normal or High. it only matters when every concurrency slot of your plan is in use. running scrapes, maps and async jobs share those slots, so this can happen while your async jobs run at your plan's full concurrency. Normal fails at once with a concurrency limit error, as before. High waits up to 30 seconds for a free slot instead, ahead of your waiting async jobs, so the call can take up to 30 seconds longer. if no slot frees up in that time, it fails the same way. same price. **Scrape URL (Async)** has no Priority. see [priority](https://crawlbrulee.com/docs/rate-limits#priority).
