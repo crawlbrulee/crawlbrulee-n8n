@@ -13,6 +13,7 @@ this project follows [Semantic Versioning](https://semver.org).
 
 ### changed
 
+- the icons of the crawlbrulee node, the crawlbrulee Trigger and the credential now come in a light and a dark version, so they read well in n8n's light and dark themes.
 - the concurrency limit error now says that Priority High, on **Scrape URL** and **Map Website**, waits up to 30 seconds for a free slot. only those two operations get this error now: an async job waits as `pending` instead.
 - a 429 answer with an error name this version doesn't know now reads as a rate limit, with how long to wait when the api says.
 - **Get Scrape Result** on a failed job now shows the failure type next to the api's text, for example `Failure type: queue_timeout.`

@@ -13,7 +13,7 @@ export class CrawlbruleeApi implements ICredentialType {
 
 	documentationUrl = 'https://crawlbrulee.com/docs/authentication';
 
-	icon: Icon = 'file:crawlbrulee.svg';
+	icon: Icon = { light: 'file:crawlbrulee.svg', dark: 'file:crawlbrulee.dark.svg' };
 
 	properties: INodeProperties[] = [
 		{

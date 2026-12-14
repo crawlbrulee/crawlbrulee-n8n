@@ -17,7 +17,7 @@ export class CrawlbruleeTrigger implements INodeType {
 	description: INodeTypeDescription = {
 		displayName: 'crawlbrulee Trigger',
 		name: 'crawlbruleeTrigger',
-		icon: 'file:crawlbrulee.svg',
+		icon: { light: 'file:crawlbrulee.svg', dark: 'file:crawlbrulee.dark.svg' },
 		group: ['trigger'],
 		version: 1,
 		subtitle: 'scrape.complete',
@@ -46,6 +46,8 @@ export class CrawlbruleeTrigger implements INodeType {
 				displayName: 'Fetch Result',
 				name: 'fetchResult',
 				type: 'boolean',
+				// A switch always has a value, so required never blocks a run or changes a saved workflow
+				required: true,
 				default: false,
 				description:
 					'Whether to fetch the scrape result when the job succeeded, so the item carries the page content under result',

@@ -17,7 +17,7 @@ export class Crawlbrulee implements INodeType {
 	description: INodeTypeDescription = {
 		displayName: 'crawlbrulee',
 		name: 'crawlbrulee',
-		icon: 'file:crawlbrulee.svg',
+		icon: { light: 'file:crawlbrulee.svg', dark: 'file:crawlbrulee.dark.svg' },
 		group: ['transform'],
 		version: 1,
 		subtitle: '={{ $parameter["operation"] }}',
